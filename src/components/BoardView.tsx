@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { CanvasBoard } from './CanvasBoard';
 import { BoardToolbar } from './BoardToolbar';
 import { subscribeToBoard, unsubscribeFromBoard, PUSHER_EVENTS } from '@/lib/pusher-client';
@@ -104,6 +104,18 @@ export function BoardView({ initialBoard, userId, userName }: BoardViewProps) {
     });
   };
 
+  const handleEditItem = async (itemId: string, content: string) => {
+    await fetch('/api/items', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        itemId,
+        boardSlug: board.slug,
+        content,
+      }),
+    });
+  };
+
   const handleVote = async (itemId: string, action: 'add' | 'remove') => {
     await fetch('/api/votes', {
       method: 'POST',
@@ -188,6 +200,7 @@ export function BoardView({ initialBoard, userId, userName }: BoardViewProps) {
           onUpdateItemPosition={handleUpdateItemPosition}
           onVote={handleVote}
           onDelete={handleDelete}
+          onEdit={handleEditItem}
         />
       </div>
     </div>

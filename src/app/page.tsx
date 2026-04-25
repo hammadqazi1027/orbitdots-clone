@@ -1,59 +1,79 @@
 'use client';
 
-import { useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
-import { ArrowRight, Users, Lightbulb, MessageSquare, BarChart3, Zap, Shield, Globe, Move, ZoomIn, Download } from 'lucide-react';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { Card } from '@/components/ui/Card';
-import { Modal } from '@/components/ui/Modal';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Sparkles, X } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { BOARD_TYPE_CONFIG, type BoardType } from '@/lib/types';
 
-const features = [
+type BoardTypeCard = {
+  id: BoardType;
+  label: string;
+  description: string;
+  emoji: string;
+};
+
+const boardCards: BoardTypeCard[] = [
   {
-    icon: Move,
-    title: 'Free-form Canvas',
-    description: 'Drag items anywhere on the board. Complete flexibility.',
+    id: 'brainstorm',
+    label: 'Brainstorm',
+    description: 'Fast idea dumps with instant visibility.',
+    emoji: '🧠',
   },
   {
-    icon: Zap,
-    title: 'Real-time Sync',
-    description: 'See changes instantly across all participants.',
+    id: 'retro',
+    label: 'Retro',
+    description: 'Reflect together on what to keep or improve.',
+    emoji: '🔄',
   },
   {
-    icon: BarChart3,
-    title: 'Dot Voting',
-    description: 'Prioritize ideas with intuitive dot voting.',
+    id: 'qna',
+    label: 'Q&A',
+    description: 'Collect and upvote the questions that matter.',
+    emoji: '💬',
   },
   {
-    icon: ZoomIn,
-    title: 'Pan & Zoom',
-    description: 'Navigate large boards with smooth zoom controls.',
+    id: 'prioritization',
+    label: 'Prioritization',
+    description: 'Rank opportunities with collaborative voting.',
+    emoji: '📊',
   },
 ];
 
-const boardTypes = Object.entries(BOARD_TYPE_CONFIG).map(([key, value]) => ({
-  id: key as BoardType,
-  ...value,
-}));
+const easeTransition = [0.22, 1, 0.36, 1] as const;
 
 export default function HomePage() {
   const router = useRouter();
-  const { user, login, isLoading } = useAuth();
-  const [showModal, setShowModal] = useState(false);
+  const { user, login } = useAuth();
   const [selectedType, setSelectedType] = useState<BoardType>('brainstorm');
+  const [isModalOpen, setIsModalOpen] = useState(false);
   const [title, setTitle] = useState('');
-  const [name, setName] = useState('');
   const [isCreating, setIsCreating] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleCreateBoard = async () => {
-    if (!title.trim()) return;
+  const selectedCard = useMemo(
+    () => boardCards.find((card) => card.id === selectedType) ?? boardCards[0],
+    [selectedType]
+  );
+
+  const openCreateModal = (type: BoardType) => {
+    setSelectedType(type);
+    setError('');
+    const defaultTitle = `${BOARD_TYPE_CONFIG[type].label} Session`;
+    setTitle((previous) => (previous.trim() ? previous : defaultTitle));
+    setIsModalOpen(true);
+  };
+
+  const handleCreateBoard = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const cleanTitle = title.trim();
+    if (!cleanTitle || isCreating) return;
 
     setIsCreating(true);
+    setError('');
 
-    const userName = name.trim() || `Guest-${Math.random().toString(36).slice(2, 6)}`;
+    const userName = user?.name ?? `Guest-${Math.random().toString(36).slice(2, 6)}`;
 
     if (!user) {
       login(userName);
@@ -62,317 +82,177 @@ export default function HomePage() {
     try {
       const response = await fetch('/api/boards', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({
-          title: title.trim(),
+          title: cleanTitle,
           type: selectedType,
           userName,
         }),
       });
 
-      if (!response.ok) throw new Error('Failed to create board');
+      if (!response.ok) {
+        throw new Error('Failed to create board');
+      }
 
       const board = await response.json();
+      setIsModalOpen(false);
       router.push(`/board/${board.slug}`);
-    } catch (error) {
-      console.error('Error creating board:', error);
+    } catch (createError) {
+      console.error('Error creating board:', createError);
+      setError('Could not create board. Please try again.');
       setIsCreating(false);
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-violet-50 via-white to-indigo-50">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-violet-600" />
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-violet-50 overflow-hidden">
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-40 -right-40 w-80 h-80 bg-violet-200 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-float" />
-        <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-indigo-200 rounded-full mix-blend-multiply filter blur-3xl opacity-30 animate-float" style={{ animationDelay: '1s' }} />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-purple-200 rounded-full mix-blend-multiply filter blur-3xl opacity-20 animate-float" style={{ animationDelay: '2s' }} />
-      </div>
+    <div className="min-h-screen bg-[#0A0A0F] text-white">
+      <main className="mx-auto flex min-h-screen w-full max-w-6xl flex-col px-6 pb-10 pt-14 sm:px-10">
+        <motion.section
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6, ease: easeTransition }}
+          className="mx-auto max-w-3xl text-center"
+        >
+          <div className="mb-5 inline-flex items-center gap-2 rounded-xl border border-[#2A2A35] bg-[#13131A] px-3 py-1.5 text-sm text-zinc-300">
+            <Sparkles className="h-4 w-4 text-[#7C3AED]" />
+            OrbitDots
+          </div>
+          <h1 className="text-4xl font-semibold leading-tight sm:text-5xl">
+            <span className="text-zinc-100">Brainstorm together.</span>{' '}
+            <span className="bg-gradient-to-r from-[#A78BFA] via-[#7C3AED] to-[#10B981] bg-clip-text text-transparent">
+              In real time.
+            </span>
+          </h1>
+          <p className="mx-auto mt-4 max-w-2xl text-base text-zinc-400 sm:text-lg">
+            No accounts. No friction. Just ideas on a canvas.
+          </p>
+        </motion.section>
 
-      <nav className="relative border-b border-gray-100/50 bg-white/70 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <motion.div 
-              className="flex items-center gap-2"
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
+        <motion.section
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.65, delay: 0.1, ease: easeTransition }}
+          className="mt-12 grid gap-4 sm:grid-cols-2"
+        >
+          {boardCards.map((card, index) => (
+            <motion.button
+              key={card.id}
+              type="button"
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.12 + index * 0.06, duration: 0.5, ease: easeTransition }}
+              whileHover={{
+                y: -5,
+                scale: 1.01,
+                boxShadow: '0 18px 48px rgba(124,58,237,0.26)',
+                borderColor: 'rgba(124,58,237,0.9)',
+              }}
+              whileTap={{ scale: 0.99 }}
+              className="group rounded-xl border border-[#2A2A35] bg-[#13131A] p-6 text-left shadow-[0_0_0_rgba(124,58,237,0)] transition-colors duration-300"
+              onClick={() => openCreateModal(card.id)}
             >
-              <div className="w-9 h-9 bg-gradient-to-br from-violet-600 to-indigo-600 rounded-xl flex items-center justify-center shadow-lg shadow-violet-500/25">
-                <span className="text-white font-bold text-sm">O</span>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-mono text-xs uppercase tracking-[0.12em] text-zinc-500">{card.id}</p>
+                  <h2 className="mt-1 text-xl font-semibold text-zinc-100">{card.label}</h2>
+                </div>
+                <span className="text-2xl">{card.emoji}</span>
               </div>
-              <span className="text-xl font-bold text-gray-900">OrbitDots</span>
-            </motion.div>
-            <motion.div
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-            >
-              <Button onClick={() => setShowModal(true)} className="shadow-lg shadow-violet-500/25">
-                Create Board
-              </Button>
-            </motion.div>
-          </div>
-        </div>
-      </nav>
+              <p className="mt-3 text-sm text-zinc-400">{card.description}</p>
+              <p className="mt-5 text-sm text-[#A78BFA] opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+                Create board →
+              </p>
+            </motion.button>
+          ))}
+        </motion.section>
 
-      <main className="relative">
-        <section className="py-20 sm:py-32">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid lg:grid-cols-2 gap-12 items-center">
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5 }}
-              >
-                <div className="inline-flex items-center gap-2 px-3 py-1 bg-violet-100 text-violet-700 rounded-full text-sm font-medium mb-6">
-                  <Zap className="w-4 h-4" />
-                  Free-form collaborative boards
-                </div>
-                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-gray-900 tracking-tight leading-tight">
-                  Read the room.
-                  <span className="block text-transparent bg-clip-text bg-gradient-to-r from-violet-600 to-indigo-600">
-                    Make priorities visible.
-                  </span>
-                </h1>
-                <p className="mt-6 text-lg text-gray-600 max-w-xl">
-                  A live canvas for brainstorms, retros, Q&As, and prioritization sessions. 
-                  Drag items anywhere, vote in real-time, and see what your team thinks.
-                </p>
-                <div className="mt-10 flex flex-col sm:flex-row items-start sm:items-center gap-4">
-                  <Button size="lg" onClick={() => setShowModal(true)} className="shadow-lg shadow-violet-500/25">
-                    Start Free
-                    <ArrowRight className="ml-2 w-5 h-5" />
-                  </Button>
-                  <div className="flex items-center gap-2 text-sm text-gray-500">
-                    <Shield className="w-4 h-4" />
-                    No login required
-                  </div>
-                </div>
-              </motion.div>
-
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.5, delay: 0.2 }}
-                className="relative hidden lg:block"
-              >
-                <div className="absolute inset-0 bg-gradient-to-r from-violet-500/20 to-indigo-500/20 rounded-3xl blur-3xl" />
-                <div className="relative bg-white rounded-2xl shadow-2xl border border-gray-200 p-6 space-y-3">
-                  <div className="flex items-center gap-2 mb-4">
-                    <div className="w-3 h-3 rounded-full bg-red-400" />
-                    <div className="w-3 h-3 rounded-full bg-yellow-400" />
-                    <div className="w-3 h-3 rounded-full bg-green-400" />
-                    <span className="ml-2 text-xs text-gray-400">My Board</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    {[
-                      { x: 0, y: 0, color: '#3B82F6', text: 'Improve onboarding flow' },
-                      { x: 1, y: 0, color: '#10B981', text: 'Add dark mode' },
-                      { x: 0, y: 1, color: '#8B5CF6', text: 'Fix mobile layout' },
-                      { x: 1, y: 1, color: '#F59E0B', text: 'Update docs' },
-                    ].map((item, i) => (
-                      <motion.div
-                        key={i}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.3 + i * 0.1 }}
-                        className="p-3 bg-gray-50 rounded-lg border border-gray-100"
-                      >
-                        <div className="flex items-start gap-2">
-                          <div className="w-2 h-2 rounded-full mt-1.5" style={{ backgroundColor: item.color }} />
-                          <span className="text-sm text-gray-700">{item.text}</span>
-                        </div>
-                        <div className="flex items-center gap-1 mt-2 justify-end">
-                          <span className="text-xs text-violet-600 font-medium">{i + 1}</span>
-                          <div className="flex -space-x-1">
-                            {[1, 2].map((j) => (
-                              <div key={j} className="w-4 h-4 rounded-full bg-gray-200 border border-white" />
-                            ))}
-                          </div>
-                        </div>
-                      </motion.div>
-                    ))}
-                  </div>
-                </div>
-              </motion.div>
-            </div>
-          </div>
-        </section>
-
-        <section className="py-16 bg-white/50 border-y border-gray-100/50">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8">
-              {features.map((feature, i) => (
-                <motion.div
-                  key={feature.title}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: i * 0.1 }}
-                  className="group p-6 bg-white rounded-2xl border border-gray-100 hover:border-violet-200 hover:shadow-xl hover:shadow-violet-500/5 transition-all duration-300"
-                >
-                  <div className="w-12 h-12 bg-gradient-to-br from-violet-500 to-indigo-500 rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                    <feature.icon className="w-6 h-6 text-white" />
-                  </div>
-                  <h3 className="text-lg font-semibold text-gray-900">{feature.title}</h3>
-                  <p className="mt-2 text-sm text-gray-600">{feature.description}</p>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="py-20">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="text-center mb-12">
-              <h2 className="text-3xl font-bold text-gray-900">Choose Your Board Type</h2>
-              <p className="mt-4 text-gray-600">Pick the right template for your session</p>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {boardTypes.map((type, i) => (
-                <motion.div
-                  key={type.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: i * 0.1 }}
-                >
-                  <Card
-                    className={`p-6 cursor-pointer transition-all duration-300 hover:shadow-xl hover:-translate-y-1 ${
-                      selectedType === type.id
-                        ? 'ring-2 ring-violet-500 border-violet-200 shadow-lg shadow-violet-500/10'
-                        : 'hover:border-gray-200'
-                    }`}
-                    onClick={() => {
-                      setSelectedType(type.id);
-                      setShowModal(true);
-                    }}
-                  >
-                    <div className="flex items-center justify-between mb-4">
-                      <span className="text-xs font-medium text-gray-400 uppercase tracking-wide">
-                        {type.id}
-                      </span>
-                      {selectedType === type.id && (
-                        <div className="w-5 h-5 bg-gradient-to-br from-violet-500 to-indigo-500 rounded-full flex items-center justify-center">
-                          <svg className="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
-                            <path
-                              fillRule="evenodd"
-                              d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                              clipRule="evenodd"
-                            />
-                          </svg>
-                        </div>
-                      )}
-                    </div>
-                    <h3 className="text-lg font-semibold text-gray-900">{type.label}</h3>
-                    <p className="mt-2 text-sm text-gray-600">{type.description}</p>
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      {type.defaultColumns.slice(0, 3).map((col) => (
-                        <span
-                          key={col.title}
-                          className="px-2 py-1 text-xs rounded-full text-white font-medium"
-                          style={{ backgroundColor: col.color }}
-                        >
-                          {col.title}
-                        </span>
-                      ))}
-                    </div>
-                  </Card>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="py-16 bg-gradient-to-r from-violet-600 to-indigo-600">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-            <h2 className="text-3xl font-bold text-white mb-4">Ready to collaborate?</h2>
-            <p className="text-violet-100 mb-8">
-              Create a board in seconds and start working with your team in real-time.
-            </p>
-            <Button
-              size="lg"
-              variant="secondary"
-              onClick={() => setShowModal(true)}
-              className="bg-white text-violet-600 hover:bg-gray-100"
-            >
-              Get Started Free
-              <ArrowRight className="ml-2 w-5 h-5" />
-            </Button>
-          </div>
-        </section>
+        <footer className="mt-auto pt-12 text-center text-sm text-zinc-500">
+          Built for fast collaboration with zero setup.
+        </footer>
       </main>
 
-      <footer className="border-t border-gray-100 bg-white/50 py-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 bg-gradient-to-br from-violet-600 to-indigo-600 rounded-md flex items-center justify-center">
-                <span className="text-white font-bold text-xs">O</span>
-              </div>
-              <span className="text-sm text-gray-500">OrbitDots Clone</span>
-            </div>
-            <div className="text-sm text-gray-400">
-              Built for Hackathon
-            </div>
-          </div>
-        </div>
-      </footer>
-
-      <Modal isOpen={showModal} onClose={() => setShowModal(false)} title="Create New Board">
-        <div className="space-y-6">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">Board Type</label>
-            <div className="grid grid-cols-2 gap-2">
-              {boardTypes.map((type) => (
-                <button
-                  key={type.id}
-                  onClick={() => setSelectedType(type.id)}
-                  className={`p-3 text-left rounded-lg border transition-all ${
-                    selectedType === type.id
-                      ? 'border-violet-500 bg-violet-50'
-                      : 'border-gray-200 hover:border-gray-300'
-                  }`}
-                >
-                  <span className="text-sm font-medium text-gray-900">{type.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <Input
-            id="title"
-            label="Board Title"
-            placeholder="e.g., Q3 Retrospective"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-
-          <Input
-            id="name"
-            label="Your Name"
-            placeholder="How should we call you?"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-
-          <Button
-            className="w-full"
-            size="lg"
-            onClick={handleCreateBoard}
-            isLoading={isCreating}
-            disabled={!title.trim()}
+      <AnimatePresence>
+        {isModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.24, ease: easeTransition }}
+            className="fixed inset-0 z-40 flex items-center justify-center px-4"
           >
-            Create Board
-          </Button>
-        </div>
-      </Modal>
+            <motion.button
+              type="button"
+              aria-label="Close create board modal"
+              className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+              onClick={() => {
+                if (!isCreating) setIsModalOpen(false);
+              }}
+            />
+            <motion.form
+              initial={{ opacity: 0, scale: 0.94, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 16 }}
+              transition={{ duration: 0.28, ease: easeTransition }}
+              onSubmit={handleCreateBoard}
+              className="relative z-10 w-full max-w-lg rounded-xl border border-[#2A2A35] bg-[#13131A] p-6 shadow-[0_24px_80px_rgba(124,58,237,0.22)]"
+            >
+              <div className="mb-6 flex items-start justify-between gap-4">
+                <div>
+                  <p className="font-mono text-xs uppercase tracking-[0.12em] text-zinc-500">Create board</p>
+                  <h3 className="mt-1 text-2xl font-semibold text-zinc-100">
+                    {selectedCard.label} {selectedCard.emoji}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  disabled={isCreating}
+                  className="rounded-xl border border-[#2A2A35] p-2 text-zinc-400 transition-colors hover:border-[#7C3AED] hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="board-title" className="text-sm font-medium text-zinc-300">
+                  Board title
+                </label>
+                <input
+                  id="board-title"
+                  autoFocus
+                  maxLength={100}
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  placeholder={`e.g. ${selectedCard.label} Sprint`}
+                  className="w-full rounded-xl border border-[#2A2A35] bg-[#0A0A0F] px-4 py-2.5 text-zinc-100 outline-none transition-all duration-200 placeholder:text-zinc-500 focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/30"
+                />
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-zinc-500">You can edit this title before creating.</p>
+                  <p className="font-mono text-xs text-zinc-500">{title.length}/100</p>
+                </div>
+              </div>
+
+              {error ? (
+                <p className="mt-4 rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+                  {error}
+                </p>
+              ) : null}
+
+              <motion.button
+                type="submit"
+                whileHover={{ scale: 1.01 }}
+                whileTap={{ scale: 0.99 }}
+                disabled={!title.trim() || isCreating}
+                className="mt-6 inline-flex w-full items-center justify-center rounded-xl bg-[#7C3AED] px-4 py-2.5 font-medium text-white shadow-[0_12px_40px_rgba(124,58,237,0.35)] transition-all duration-200 hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isCreating ? 'Creating board...' : 'Create board'}
+              </motion.button>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
